@@ -89,20 +89,27 @@ const BOT_STATUS_COLORS = ["#4caf50", "#ff9800", "#42a5f5", "#f44336", "#9e9e9e"
 // Normaliza variações de status vindas do backend.
 function normalizeBotStatus(status: string | null | undefined) {
   const normalized = (status ?? "desconhecido").toLowerCase();
-  return normalized === "inactive" ? "disconnected" : normalized;
+  return normalized === "inactive" ? "awaiting_pairing" : normalized;
 }
 
 // Traduz os status dos bots para rótulos da UI.
 function translateBotStatus(status: string) {
   switch (status) {
     case "active":
+    case "open":
       return "Ativo";
     case "ready":
       return "Pronto";
+    case "awaiting_pairing":
+      return "Aguardando pareamento";
     case "pairing":
       return "Pareando";
     case "connecting":
       return "Conectando";
+    case "paused":
+      return "Pausado";
+    case "logged_out":
+      return "Precisa parear";
     case "disconnected":
       return "Desconectado";
     case "error":
@@ -216,7 +223,7 @@ export default function DashboardPage() {
     const totalBots = allBots.length;
     const activeBots = allBots.filter((b) => {
       const status = normalizeBotStatus(b.status);
-      return status === "active" || status === "ready";
+      return status === "active" || status === "open" || status === "ready";
     }).length;
     const pairingBots = allBots.filter((b) => normalizeBotStatus(b.status) === "pairing").length;
 

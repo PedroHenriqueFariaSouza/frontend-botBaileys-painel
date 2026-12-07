@@ -2,7 +2,7 @@
 export interface Bot {
   id: string;
   name?: string | null;
-  /** Status reportado pelo BotManager: "active" | "pairing" | "disconnected" etc. */
+  /** Estado operacional persistido pelo núcleo, incluindo conexão, pausa e sessão expirada. */
   status: string | null;
   /** false = BotManager não sobe o socket; null/undefined = tratado como ativo */
   is_active?: boolean | null;

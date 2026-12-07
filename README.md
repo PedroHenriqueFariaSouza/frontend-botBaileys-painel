@@ -134,10 +134,11 @@ npm run prod
 
 ### Gerenciamento de bots
 
-- Listagem com status atual (reportado pelo BotManager) e coluna de ativo/pausado
-- Cadastro de novo bot com ID personalizado
+- Listagem com o estado real do núcleo (`connecting`, `open`, `paused`, `logged_out` e estados de pareamento/desconexão) e indicação de ativo/pausado
+- Cadastro de novo bot com ID personalizado diretamente na tabela `bots` do Supabase; o núcleo detecta a nova linha pela sincronização periódica
 - Remoção de bot com confirmação
-- **Pausar / Reativar bot:** altera `is_active` na tabela `bots`; o BotManager usa esse campo para subir ou encerrar o socket sem remover o registro
+- **Pausar / Reativar bot:** altera `is_active` na tabela `bots`; o núcleo encerra ou inicia somente o socket daquele bot, preserva as credenciais e atualiza `status` para refletir o ciclo de vida
+- **Mensagens após retomada:** mensagens anteriores ao início da sessão ativa são descartadas pelo núcleo, sem consulta de permissões ou execução de comandos
 - **Visualizar consumidores:** drawer lateral com a lista de usuários (`users`) vinculados ao bot, incluindo chips de Admin/Banido, LID, `phone_jid` e contagem de comandos
 - Ação direta para abrir pareamento de um bot específico
 - Atualização em tempo real via Supabase Realtime
@@ -258,6 +259,11 @@ Modelagem completa e contexto multi-bot: [modelagemBancoBotWhatsapp.md](modelage
 - Confirme valor correto de `VITE_PAIR_WS_URL`.
 - Se o frontend está em HTTPS, o endpoint deve usar `wss://` (mixed-content bloqueado pelo navegador).
 - Verifique se o token bate com o `PAIR_TOKEN` configurado no núcleo do bot.
+
+### Não consigo cadastrar um bot
+
+- Confirme que a sessão do painel tem permissão para inserir linhas na tabela `bots` pelas políticas RLS do Supabase.
+- IDs devem ter de 3 a 64 caracteres: letras, números, ponto, hífen ou sublinhado.
 
 ### Bot aparece como "Ativo" mas não responde mensagens
 

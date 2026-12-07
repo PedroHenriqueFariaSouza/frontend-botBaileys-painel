@@ -42,18 +42,28 @@ interface BotsPageProps {
   onPairBot: (botId: string) => void;
 }
 
-type BotStatus = "active" | "pairing" | "ready" | "disconnected" | string;
+type BotStatus = "active" | "open" | "connecting" | "pairing" | "ready" | "paused" | "logged_out" | "disconnected" | string;
 
+// Converte o estado operacional persistido pelo núcleo em um chip legível no painel.
 function statusChip(status: BotStatus | null) {
   switch (status) {
     case "active":
+    case "open":
       return <Chip label="Ativo" color="success" size="small" />;
+    case "connecting":
+      return <Chip label="Conectando" color="info" size="small" />;
     case "pairing":
       return <Chip label="Pareando" color="warning" size="small" />;
     case "ready":
       return <Chip label="Pronto" color="info" size="small" />;
+    case "inactive":
+      return <Chip label="Aguardando pareamento" color="default" size="small" />;
     case "disconnected":
       return <Chip label="Desconectado" color="error" size="small" />;
+    case "paused":
+      return <Chip label="Pausado" color="default" size="small" />;
+    case "logged_out":
+      return <Chip label="Precisa parear" color="error" size="small" />;
     default:
       return (
         <Chip label={status ?? "Desconhecido"} color="default" size="small" />
@@ -138,9 +148,13 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
     const id = newBotId.trim();
     if (!id) return;
     setAddSaving(true);
-    const { error } = await supabase
-      .from("bots")
-      .insert({ id, name: id, status: "disconnected" });
+    // Grava o bot no Supabase; o núcleo encontra a nova linha pela sincronização periódica.
+    const { error } = await supabase.from("bots").insert({
+      id,
+      name: id,
+      status: "inactive",
+      is_active: true,
+    });
     setAddSaving(false);
     if (error) {
       setSnackbar({ open: true, message: formatUiErrorMessage("criar o bot", error.message), severity: "error" });
@@ -198,7 +212,7 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
       );
       setSnackbar({
         open: true,
-        message: `Bot "${toggleTarget.id}" ${newActive ? "reativado" : "pausado"}.`,
+        message: `Bot "${toggleTarget.id}" ${newActive ? "reativado" : "pausado"}. O runtime aplicará a mudança em instantes.`,
         severity: "success",
       });
     }
@@ -361,7 +375,8 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
         <DialogContent>
           <DialogContentText sx={{ mb: 2 }}>
             Informe um identificador único para o novo bot. O <code>bot_id</code> é
-            imutável após a criação.
+            imutável após a criação e deve ter de 3 a 64 caracteres (letras, números,
+            ponto, hífen ou sublinhado).
           </DialogContentText>
           <TextField
             label="Bot ID"
