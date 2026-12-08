@@ -9,6 +9,7 @@ export type BotState =
   | "paused"
   | "unknown";
 
+// Mantém rótulos e cores do mesmo estado iguais nas tabelas e nos gráficos.
 export const BOT_STATE_PRESENTATION: Record<BotState, { label: string; color: "success" | "info" | "warning" | "error" | "default"; chartColor: string }> = {
   connected: { label: "Conectado", color: "success", chartColor: "#2e7d32" },
   connecting: { label: "Conectando", color: "info", chartColor: "#0288d1" },

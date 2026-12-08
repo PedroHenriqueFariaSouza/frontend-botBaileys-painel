@@ -26,11 +26,14 @@ import {
   Snackbar,
   Tooltip,
   InputAdornment,
+  TablePagination,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import SortableHeader from "../components/SortableHeader";
+import { useTableView } from "../lib/tableView";
 import { supabase } from "../lib/supabase";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
 import type { Bot, BotRole } from "../types/database";
@@ -61,6 +64,7 @@ export default function RolesPage() {
   const [bots, setBots] = useState<Bot[]>([]);
   const [botId, setBotId] = useState("");
   const [roles, setRoles] = useState<BotRole[]>([]);
+  const table = useTableView(roles);
   const [loading, setLoading] = useState(false);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: "success" | "error" }>({
     open: false,
@@ -238,18 +242,19 @@ export default function RolesPage() {
       )}
 
       {botId && !loading && (
+        <>
         <TableContainer component={Paper} variant="outlined">
           <Table size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Ações</TableCell>
-                <TableCell>Nome</TableCell>
-                <TableCell>Slug</TableCell>
+                <SortableHeader label="Nome" active={table.sortKey === "name"} direction={table.sortOrder} onClick={() => table.requestSort("name")} />
+                <SortableHeader label="Slug" active={table.sortKey === "slug"} direction={table.sortOrder} onClick={() => table.requestSort("slug")} />
                 <TableCell>Descrição</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {roles.map((role) => (
+              {table.rows.map((role) => (
                 <TableRow key={role.id} hover>
                   <TableCell>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
@@ -272,7 +277,7 @@ export default function RolesPage() {
                   <TableCell>{role.description ?? "—"}</TableCell>
                 </TableRow>
               ))}
-              {roles.length === 0 && (
+              {table.count === 0 && (
                 <TableRow>
                   <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
                     Nenhum papel cadastrado para este bot.
@@ -282,6 +287,8 @@ export default function RolesPage() {
             </TableBody>
           </Table>
         </TableContainer>
+        <TablePagination component="div" count={table.count} page={table.page} rowsPerPage={table.rowsPerPage} rowsPerPageOptions={[10, 25, 50, 100]} onPageChange={(_, page) => table.setPage(page)} onRowsPerPageChange={(event) => table.setRowsPerPage(Number(event.target.value))} labelRowsPerPage="Linhas por página:" labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`} />
+        </>
       )}
 
       {/* Add dialog */}

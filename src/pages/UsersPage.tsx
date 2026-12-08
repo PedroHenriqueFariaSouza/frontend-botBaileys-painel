@@ -32,12 +32,16 @@ import {
   FormGroup,
   Divider,
   Tooltip,
+  TablePagination,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import CopyableValue from "../components/CopyableValue";
+import SortableHeader from "../components/SortableHeader";
+import { useTableView } from "../lib/tableView";
 import { supabase } from "../lib/supabase";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
 import type { Bot, BotRole, User } from "../types/database";
@@ -271,6 +275,7 @@ export default function UsersPage() {
         u.push_name?.toLowerCase().includes(search.toLowerCase()) ||
         u.phone_jid?.includes(search))
   );
+  const table = useTableView(filtered);
 
   if (loading) {
     return (
@@ -300,7 +305,7 @@ export default function UsersPage() {
           size="small"
           placeholder="Buscar por LID, nome ou telefone..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); table.setPage(0); }}
           sx={{ width: 320 }}
           slotProps={{
             input: {
@@ -318,7 +323,7 @@ export default function UsersPage() {
           <Select
             value={botFilter}
             label="Bot"
-            onChange={(e) => setBotFilter(e.target.value)}
+            onChange={(e) => { setBotFilter(e.target.value); table.setPage(0); }}
           >
             {/* Opção padrão: exibe registros de todos os bots */}
             <MenuItem value="">Todos os bots</MenuItem>
@@ -336,21 +341,21 @@ export default function UsersPage() {
           <TableHead>
             <TableRow>
               <TableCell>Ações</TableCell>
-              <TableCell>LID</TableCell>
-              <TableCell>Nome</TableCell>
-              <TableCell>Phone JID</TableCell>
+              <SortableHeader label="LID" active={table.sortKey === "lid"} direction={table.sortOrder} onClick={() => table.requestSort("lid")} />
+              <SortableHeader label="Nome" active={table.sortKey === "push_name"} direction={table.sortOrder} onClick={() => table.requestSort("push_name")} />
+              <SortableHeader label="Phone JID" active={table.sortKey === "phone_jid"} direction={table.sortOrder} onClick={() => table.requestSort("phone_jid")} />
               <TableCell align="center">Admin</TableCell>
               <TableCell align="center">Banido</TableCell>
               <TableCell>Motivo Ban</TableCell>
               <TableCell>Mudo até</TableCell>
-              <TableCell align="right">Comandos</TableCell>
+              <SortableHeader label="Comandos" align="right" active={table.sortKey === "command_count"} direction={table.sortOrder} onClick={() => table.requestSort("command_count")} />
               <TableCell align="right">Hoje</TableCell>
-              <TableCell>Último comando</TableCell>
-              <TableCell>Primeiro acesso</TableCell>
+              <SortableHeader label="Último comando" active={table.sortKey === "last_command_at"} direction={table.sortOrder} onClick={() => table.requestSort("last_command_at")} />
+              <SortableHeader label="Primeiro acesso" active={table.sortKey === "first_seen_at"} direction={table.sortOrder} onClick={() => table.requestSort("first_seen_at")} />
             </TableRow>
           </TableHead>
           <TableBody>
-            {filtered.map((user) => (
+            {table.rows.map((user) => (
               <TableRow key={user.id ?? `${user.bot_id ?? "sem-bot"}:${user.lid}`} hover>
                 <TableCell>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
@@ -364,11 +369,11 @@ export default function UsersPage() {
                   </Box>
                 </TableCell>
                 <TableCell sx={{ fontFamily: "monospace", fontSize: 13 }}>
-                  {user.lid}
+                  <CopyableValue value={user.lid} />
                 </TableCell>
                 <TableCell>{user.push_name ?? "—"}</TableCell>
                 <TableCell sx={{ fontFamily: "monospace", fontSize: 13 }}>
-                  {user.phone_jid ?? "—"}
+                  <CopyableValue value={user.phone_jid} />
                 </TableCell>
                 <TableCell align="center">
                   {user.is_admin ? (
@@ -408,7 +413,7 @@ export default function UsersPage() {
                 </TableCell>
               </TableRow>
             ))}
-            {filtered.length === 0 && (
+            {table.count === 0 && (
               <TableRow>
                 <TableCell colSpan={12} align="center" sx={{ py: 4 }}>
                   Nenhum usuário encontrado.
@@ -418,6 +423,7 @@ export default function UsersPage() {
           </TableBody>
         </Table>
       </TableContainer>
+      <TablePagination component="div" count={table.count} page={table.page} rowsPerPage={table.rowsPerPage} rowsPerPageOptions={[10, 25, 50, 100]} onPageChange={(_, page) => table.setPage(page)} onRowsPerPageChange={(event) => table.setRowsPerPage(Number(event.target.value))} labelRowsPerPage="Linhas por página:" labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`} />
 
       {/* Edit Dialog */}
       <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth>

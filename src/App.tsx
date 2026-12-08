@@ -25,6 +25,7 @@ interface AppRoute {
 
 const APP_PAGES = new Set(["dashboard", "users", "commands", "groups", "bots", "roles"]);
 
+// Converte a rota da URL em página e mantém o bot selecionado no link de pareamento.
 function routeFromHash(hash: string): AppRoute {
   const segments = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
 
@@ -42,6 +43,7 @@ function routeFromHash(hash: string): AppRoute {
   return { page: "dashboard" };
 }
 
+// Gera uma URL que pode ser recarregada, compartilhada e navegada pelo histórico do navegador.
 function hashForPage(page: string, botId?: string): string {
   if (page === "pairing" && botId) return `#/bots/${encodeURIComponent(botId)}/pairing`;
   return `#/${page}`;

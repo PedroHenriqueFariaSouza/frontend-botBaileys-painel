@@ -26,11 +26,15 @@ import {
   MenuItem,
   Select,
   Tooltip,
+  TablePagination,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import CopyableValue from "../components/CopyableValue";
+import SortableHeader from "../components/SortableHeader";
+import { useTableView } from "../lib/tableView";
 import { supabase } from "../lib/supabase";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
 import type { Bot, User, UserAllowedGroup } from "../types/database";
@@ -197,6 +201,7 @@ export default function GroupsPage() {
       (botFilter === "" || g.bot_id === botFilter) &&
       ((g.resolved_lid ?? g.lid ?? "").includes(search) || g.group_id.includes(search))
   );
+  const table = useTableView(filtered);
 
   if (loading) {
     return (
@@ -228,7 +233,7 @@ export default function GroupsPage() {
           size="small"
           placeholder="Buscar por LID ou ID do grupo..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); table.setPage(0); }}
           sx={{ width: 320 }}
           slotProps={{
             input: {
@@ -246,7 +251,7 @@ export default function GroupsPage() {
           <Select
             value={botFilter}
             label="Bot"
-            onChange={(e) => setBotFilter(e.target.value)}
+            onChange={(e) => { setBotFilter(e.target.value); table.setPage(0); }}
           >
             {/* Opção padrão: exibe registros de todos os bots */}
             <MenuItem value="">Todos os bots</MenuItem>
@@ -264,15 +269,15 @@ export default function GroupsPage() {
           <TableHead>
             <TableRow>
               <TableCell>Ações</TableCell>
-              <TableCell>ID</TableCell>
-              <TableCell>LID do Usuário</TableCell>
-              <TableCell>Nome do Usuário</TableCell>
-              <TableCell>ID do Grupo</TableCell>
-              <TableCell>Criado em</TableCell>
+              <SortableHeader label="ID" active={table.sortKey === "id"} direction={table.sortOrder} onClick={() => table.requestSort("id")} />
+              <SortableHeader label="LID do Usuário" active={table.sortKey === "resolved_lid"} direction={table.sortOrder} onClick={() => table.requestSort("resolved_lid")} />
+              <SortableHeader label="Nome do Usuário" active={table.sortKey === "resolved_user_name"} direction={table.sortOrder} onClick={() => table.requestSort("resolved_user_name")} />
+              <SortableHeader label="ID do Grupo" active={table.sortKey === "group_id"} direction={table.sortOrder} onClick={() => table.requestSort("group_id")} />
+              <SortableHeader label="Criado em" active={table.sortKey === "created_at"} direction={table.sortOrder} onClick={() => table.requestSort("created_at")} />
             </TableRow>
           </TableHead>
           <TableBody>
-            {filtered.map((group) => (
+            {table.rows.map((group) => (
               <TableRow key={group.id} hover>
                 <TableCell>
                   <IconButton size="small" onClick={() => setDeleteTarget(group)} title="Deletar" color="error">
@@ -281,20 +286,20 @@ export default function GroupsPage() {
                 </TableCell>
                 <TableCell>{group.id}</TableCell>
                 <TableCell sx={{ fontFamily: "monospace", fontSize: 13 }}>
-                  {group.resolved_lid ?? "—"}
+                  <CopyableValue value={group.resolved_lid ?? group.lid} />
                 </TableCell>
                 <TableCell>
                   {group.resolved_user_name ?? "—"}
                 </TableCell>
                 <TableCell sx={{ fontFamily: "monospace", fontSize: 13 }}>
-                  {group.group_id}
+                  <CopyableValue value={group.group_id} />
                 </TableCell>
                 <TableCell>
                   {new Date(group.created_at).toLocaleString("pt-BR")}
                 </TableCell>
               </TableRow>
             ))}
-            {filtered.length === 0 && (
+            {table.count === 0 && (
               <TableRow>
                 <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
                   Nenhum grupo encontrado.
@@ -304,6 +309,7 @@ export default function GroupsPage() {
           </TableBody>
         </Table>
       </TableContainer>
+      <TablePagination component="div" count={table.count} page={table.page} rowsPerPage={table.rowsPerPage} rowsPerPageOptions={[10, 25, 50, 100]} onPageChange={(_, page) => table.setPage(page)} onRowsPerPageChange={(event) => table.setRowsPerPage(Number(event.target.value))} labelRowsPerPage="Linhas por página:" labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`} />
 
       {/* Add dialog */}
       <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="sm" fullWidth>

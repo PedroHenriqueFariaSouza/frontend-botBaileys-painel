@@ -27,6 +27,7 @@ import {
   TextField,
   Tooltip,
   Typography,
+  TablePagination,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -35,6 +36,9 @@ import PeopleIcon from "@mui/icons-material/People";
 import PlayCircleIcon from "@mui/icons-material/PlayCircle";
 import QrCode2Icon from "@mui/icons-material/QrCode2";
 import HealthAndSafetyIcon from "@mui/icons-material/HealthAndSafety";
+import CopyableValue from "../components/CopyableValue";
+import SortableHeader from "../components/SortableHeader";
+import { useTableView } from "../lib/tableView";
 import { supabase } from "../lib/supabase";
 import { BOT_STATE_PRESENTATION, getBotState } from "../lib/botState";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
@@ -94,6 +98,7 @@ function formatDate(iso: string | null) {
 
 export default function BotsPage({ onPairBot }: BotsPageProps) {
   const [bots, setBots] = useState<Bot[]>([]);
+  const table = useTableView(bots);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -355,21 +360,21 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
             <TableHead>
               <TableRow>
                 <TableCell><strong>Ações</strong></TableCell>
-                <TableCell><strong>Bot ID</strong></TableCell>
-                <TableCell><strong>Estado</strong></TableCell>
-                <TableCell><strong>Criado em</strong></TableCell>
-                <TableCell><strong>Atualizado em</strong></TableCell>
+                <SortableHeader label="Bot ID" active={table.sortKey === "id"} direction={table.sortOrder} onClick={() => table.requestSort("id")} />
+                <SortableHeader label="Estado" active={table.sortKey === "status"} direction={table.sortOrder} onClick={() => table.requestSort("status")} />
+                <SortableHeader label="Criado em" active={table.sortKey === "created_at"} direction={table.sortOrder} onClick={() => table.requestSort("created_at")} />
+                <SortableHeader label="Atualizado em" active={table.sortKey === "updated_at"} direction={table.sortOrder} onClick={() => table.requestSort("updated_at")} />
               </TableRow>
             </TableHead>
             <TableBody>
-              {bots.length === 0 ? (
+              {table.count === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} align="center" sx={{ py: 4, color: "text.disabled" }}>
                     Nenhum bot cadastrado. Clique em "Adicionar Bot" para começar.
                   </TableCell>
                 </TableRow>
               ) : (
-                bots.map((bot) => (
+                table.rows.map((bot) => (
                   <TableRow key={bot.id} hover>
                     <TableCell>
                       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
@@ -436,7 +441,7 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
                       </Box>
                     </TableCell>
                     <TableCell sx={{ fontFamily: "monospace", fontWeight: 600 }}>
-                      {bot.id}
+                      <CopyableValue value={bot.id} />
                     </TableCell>
                     <TableCell>
                       {statusChip(bot)}
@@ -450,6 +455,7 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
           </Table>
         </TableContainer>
       )}
+      {!loading && <TablePagination component="div" count={table.count} page={table.page} rowsPerPage={table.rowsPerPage} rowsPerPageOptions={[10, 25, 50]} onPageChange={(_, page) => table.setPage(page)} onRowsPerPageChange={(event) => table.setRowsPerPage(Number(event.target.value))} labelRowsPerPage="Linhas por página:" labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`} />}
 
       {/* Dialog: Adicionar Bot */}
       <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="xs" fullWidth>

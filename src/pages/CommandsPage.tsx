@@ -25,9 +25,13 @@ import {
   InputLabel,
   MenuItem,
   Select,
+  TablePagination,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import DeleteIcon from "@mui/icons-material/Delete";
+import CopyableValue from "../components/CopyableValue";
+import SortableHeader from "../components/SortableHeader";
+import { useTableView } from "../lib/tableView";
 import { supabase } from "../lib/supabase";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
 import type { Bot, UserCommand, User } from "../types/database";
@@ -56,8 +60,7 @@ export default function CommandsPage() {
       supabase
         .from("user_commands")
         .select("*")
-        .order("used_at", { ascending: false })
-        .limit(500),
+        .order("used_at", { ascending: false }),
       supabase
         .from("users")
         .select("lid, push_name"),
@@ -112,6 +115,7 @@ export default function CommandsPage() {
         c.command.toLowerCase().includes(search.toLowerCase()) ||
         (userMap.get(c.lid) ?? "").toLowerCase().includes(search.toLowerCase()))
   );
+  const table = useTableView(filtered);
 
   if (loading) {
     return (
@@ -136,7 +140,7 @@ export default function CommandsPage() {
           size="small"
           placeholder="Buscar por LID, nome ou comando..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); table.setPage(0); }}
           sx={{ width: 320 }}
           slotProps={{
             input: {
@@ -154,7 +158,7 @@ export default function CommandsPage() {
           <Select
             value={botFilter}
             label="Bot"
-            onChange={(e) => setBotFilter(e.target.value)}
+            onChange={(e) => { setBotFilter(e.target.value); table.setPage(0); }}
           >
             {/* Opção padrão: exibe registros de todos os bots */}
             <MenuItem value="">Todos os bots</MenuItem>
@@ -172,15 +176,15 @@ export default function CommandsPage() {
           <TableHead>
             <TableRow>
               <TableCell>Ações</TableCell>
-              <TableCell>ID</TableCell>
-              <TableCell>LID</TableCell>
+              <SortableHeader label="ID" active={table.sortKey === "id"} direction={table.sortOrder} onClick={() => table.requestSort("id")} />
+              <SortableHeader label="LID" active={table.sortKey === "lid"} direction={table.sortOrder} onClick={() => table.requestSort("lid")} />
               <TableCell>Usuário</TableCell>
-              <TableCell>Comando</TableCell>
-              <TableCell>Executado em</TableCell>
+              <SortableHeader label="Comando" active={table.sortKey === "command"} direction={table.sortOrder} onClick={() => table.requestSort("command")} />
+              <SortableHeader label="Executado em" active={table.sortKey === "used_at"} direction={table.sortOrder} onClick={() => table.requestSort("used_at")} />
             </TableRow>
           </TableHead>
           <TableBody>
-            {filtered.map((cmd) => (
+            {table.rows.map((cmd) => (
               <TableRow key={cmd.id} hover>
                 <TableCell>
                   <IconButton size="small" onClick={() => setDeleteTarget(cmd)} title="Deletar" color="error">
@@ -189,7 +193,7 @@ export default function CommandsPage() {
                 </TableCell>
                 <TableCell>{cmd.id}</TableCell>
                 <TableCell sx={{ fontFamily: "monospace", fontSize: 13 }}>
-                  {cmd.lid}
+                  <CopyableValue value={cmd.lid} />
                 </TableCell>
                 <TableCell>
                   {userMap.get(cmd.lid) ?? <Typography variant="body2" color="text.disabled" component="span">—</Typography>}
@@ -202,7 +206,7 @@ export default function CommandsPage() {
                 </TableCell>
               </TableRow>
             ))}
-            {filtered.length === 0 && (
+            {table.count === 0 && (
               <TableRow>
                 <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
                   Nenhum comando encontrado.
@@ -212,6 +216,7 @@ export default function CommandsPage() {
           </TableBody>
         </Table>
       </TableContainer>
+      <TablePagination component="div" count={table.count} page={table.page} rowsPerPage={table.rowsPerPage} rowsPerPageOptions={[10, 25, 50, 100]} onPageChange={(_, page) => table.setPage(page)} onRowsPerPageChange={(event) => table.setRowsPerPage(Number(event.target.value))} labelRowsPerPage="Linhas por página:" labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`} />
 
       {/* Confirm delete dialog */}
       <Dialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)}>
