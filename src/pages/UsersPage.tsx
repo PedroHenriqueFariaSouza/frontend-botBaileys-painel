@@ -31,11 +31,13 @@ import {
   Checkbox,
   FormGroup,
   Divider,
+  Tooltip,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import { supabase } from "../lib/supabase";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
 import type { Bot, BotRole, User } from "../types/database";
@@ -563,13 +565,36 @@ export default function UsersPage() {
             fullWidth
             required
             placeholder="Ex: 83339562246177"
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip title="Envie .meuid ao bot pelo WhatsApp e copie o LID base que ele responder." arrow>
+                    <IconButton size="small" edge="end" aria-label="Como obter o LID">
+                      <HelpOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
+            }}
           />
           <TextField
-            label="Nome (push_name)"
+            label="Nome"
             value={newUser.push_name}
             onChange={(e) => setNewUser((prev) => ({ ...prev, push_name: e.target.value }))}
             size="small"
             fullWidth
+            placeholder="Ex: João Silva"
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip title="Nome da pessoa para identificação no painel. Campo opcional." arrow>
+                    <IconButton size="small" edge="end" aria-label="Ajuda sobre o nome">
+                      <HelpOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
+            }}
           />
           <TextField
             label="Phone JID"
@@ -578,6 +603,17 @@ export default function UsersPage() {
             size="small"
             fullWidth
             placeholder="Ex: 5564984051412"
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip title="Telefone do WhatsApp com código do país e DDD, só números (ex.: 5564984051412). Campo opcional." arrow>
+                    <IconButton size="small" edge="end" aria-label="Ajuda sobre o Phone JID">
+                      <HelpOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
+            }}
           />
           <FormControlLabel
             control={
