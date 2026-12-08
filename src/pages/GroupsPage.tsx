@@ -362,6 +362,17 @@ export default function GroupsPage() {
             size="small"
             fullWidth
             placeholder="Ex: 120363044025@g.us"
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip title="Adicione o bot ao grupo e envie .meuid nele. O bot responderá com o ID do grupo." arrow>
+                    <IconButton size="small" edge="end" aria-label="Como obter o ID do grupo">
+                      <HelpOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
+            }}
           />
         </DialogContent>
         <DialogActions>
