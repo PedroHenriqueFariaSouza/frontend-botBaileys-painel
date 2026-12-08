@@ -18,14 +18,58 @@ interface AppProps {
   onToggleThemeMode: () => void;
 }
 
+interface AppRoute {
+  page: string;
+  selectedBotId?: string;
+}
+
+const APP_PAGES = new Set(["dashboard", "users", "commands", "groups", "bots", "roles"]);
+
+function routeFromHash(hash: string): AppRoute {
+  const segments = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+
+  if (segments[0] === "bots" && segments[2] === "pairing") {
+    try {
+      const botId = decodeURIComponent(segments[1] ?? "");
+      if (botId) return { page: "pairing", selectedBotId: botId };
+    } catch {
+      return { page: "dashboard" };
+    }
+  }
+
+  if (segments[0] === "pairing") return { page: "pairing" };
+  if (APP_PAGES.has(segments[0] ?? "")) return { page: segments[0] };
+  return { page: "dashboard" };
+}
+
+function hashForPage(page: string, botId?: string): string {
+  if (page === "pairing" && botId) return `#/bots/${encodeURIComponent(botId)}/pairing`;
+  return `#/${page}`;
+}
+
 function App({ themeMode, onToggleThemeMode }: AppProps) {
+  const initialRoute = routeFromHash(window.location.hash);
   const [session, setSession] = useState<Session | null>(null);
   // true enquanto a sessão ainda não foi verificada — evita piscar a tela de login
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [page, setPage] = useState("dashboard");
+  const [page, setPage] = useState(initialRoute.page);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  // Propagado para PairingPage quando o usuário clica em "Parear" em BotsPage
-  const [selectedBotId, setSelectedBotId] = useState<string | undefined>(undefined);
+  const [selectedBotId, setSelectedBotId] = useState<string | undefined>(initialRoute.selectedBotId);
+
+  useEffect(() => {
+    const syncRoute = () => {
+      const route = routeFromHash(window.location.hash);
+      const canonicalHash = hashForPage(route.page, route.selectedBotId);
+      if (window.location.hash !== canonicalHash) {
+        window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${canonicalHash}`);
+      }
+      setPage(route.page);
+      setSelectedBotId(route.selectedBotId);
+    };
+    syncRoute();
+    window.addEventListener("hashchange", syncRoute);
+    return () => window.removeEventListener("hashchange", syncRoute);
+  }, []);
 
   useEffect(() => {
     // Guard para evitar setState em componente desmontado durante leitura assíncrona
@@ -51,33 +95,39 @@ function App({ themeMode, onToggleThemeMode }: AppProps) {
   }, []);
 
   function handleNavigate(p: string) {
-    // Limpa o bot selecionado ao sair da tela de pareamento via sidebar
-    if (p !== "pairing") setSelectedBotId(undefined);
-    setPage(p);
+    const nextHash = hashForPage(p);
+    if (window.location.hash === nextHash) {
+      const route = routeFromHash(nextHash);
+      setPage(route.page);
+      setSelectedBotId(route.selectedBotId);
+      return;
+    }
+    window.location.hash = nextHash;
   }
 
   // Chamado por BotsPage ao clicar em "Parear": pré-preenche o bot_id na PairingPage
   function handlePairBot(botId: string) {
-    setSelectedBotId(botId);
-    setPage("pairing");
+    const nextHash = hashForPage("pairing", botId);
+    if (window.location.hash === nextHash) return;
+    window.location.hash = nextHash;
   }
 
   function renderPage() {
     switch (page) {
       case "dashboard":
         return <DashboardPage />;
+      case "users":
+        return <UsersPage />;
       case "commands":
         return <CommandsPage />;
       case "groups":
         return <GroupsPage />;
-      case "pairing":
-        return <PairingPage botId={selectedBotId} />;
       case "bots":
         return <BotsPage onPairBot={handlePairBot} />;
       case "roles":
         return <RolesPage />;
       default:
-        return <UsersPage />;
+        return <DashboardPage />;
     }
   }
 
@@ -85,6 +135,7 @@ function App({ themeMode, onToggleThemeMode }: AppProps) {
     await supabase.auth.signOut();
     setSelectedBotId(undefined);
     setPage("dashboard");
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/dashboard`);
   }
 
   if (checkingAuth) {
@@ -111,7 +162,7 @@ function App({ themeMode, onToggleThemeMode }: AppProps) {
       <Sidebar
         open={sidebarOpen}
         onToggle={() => setSidebarOpen((prev) => !prev)}
-        currentPage={page}
+        currentPage={page === "pairing" ? "bots" : page}
         onNavigate={handleNavigate}
         themeMode={themeMode}
         onToggleThemeMode={onToggleThemeMode}
@@ -131,7 +182,7 @@ function App({ themeMode, onToggleThemeMode }: AppProps) {
             Sair
           </Button>
         </Box>
-        {renderPage()}
+        {page === "pairing" ? <PairingPage key={selectedBotId ?? "default"} botId={selectedBotId} /> : renderPage()}
       </Box>
     </Box>
   );
