@@ -16,7 +16,6 @@ import DashboardIcon from "@mui/icons-material/Dashboard";
 import PeopleIcon from "@mui/icons-material/People";
 import TerminalIcon from "@mui/icons-material/Terminal";
 import GroupsIcon from "@mui/icons-material/Groups";
-import QrCode2Icon from "@mui/icons-material/QrCode2";
 import SmartToyIcon from "@mui/icons-material/SmartToy";
 import BadgeIcon from "@mui/icons-material/Badge";
 import LightModeIcon from "@mui/icons-material/LightMode";
@@ -41,7 +40,6 @@ const menuItems = [
   { key: "users", label: "Usuários", icon: <PeopleIcon /> },
   { key: "commands", label: "Comandos", icon: <TerminalIcon /> },
   { key: "groups", label: "Grupos Permitidos", icon: <GroupsIcon /> },
-  { key: "pairing", label: "Pareamento", icon: <QrCode2Icon /> },
   { key: "bots", label: "Gerenciar Bots", icon: <SmartToyIcon /> },
   { key: "roles", label: "Papéis", icon: <BadgeIcon /> },
 ];
