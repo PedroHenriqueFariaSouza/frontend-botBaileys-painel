@@ -38,6 +38,7 @@ import {
   Legend,
 } from "recharts";
 import { supabase } from "../lib/supabase";
+import { BOT_STATE_PRESENTATION, getBotState, type BotState } from "../lib/botState";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
 import type { Bot, User, UserCommand } from "../types/database";
 
@@ -69,6 +70,7 @@ interface TopUser {
 }
 
 interface BotStatusData {
+  state: BotState;
   name: string;
   value: number;
 }
@@ -83,42 +85,6 @@ type BotScope = "all" | string;
 
 // Cores para o gráfico de pizza de status dos usuários (Ativo, Banido, Mutado, Admin)
 const PIE_COLORS = ["#4caf50", "#f44336", "#ff9800", "#2196f3"];
-// Cores para o gráfico de pizza de status dos bots (active, pairing, connecting, error, outros)
-const BOT_STATUS_COLORS = ["#4caf50", "#ff9800", "#42a5f5", "#f44336", "#9e9e9e"];
-
-// Normaliza variações de status vindas do backend.
-function normalizeBotStatus(status: string | null | undefined) {
-  const normalized = (status ?? "desconhecido").toLowerCase();
-  return normalized === "inactive" ? "awaiting_pairing" : normalized;
-}
-
-// Traduz os status dos bots para rótulos da UI.
-function translateBotStatus(status: string) {
-  switch (status) {
-    case "active":
-    case "open":
-      return "Ativo";
-    case "ready":
-      return "Pronto";
-    case "awaiting_pairing":
-      return "Aguardando pareamento";
-    case "pairing":
-      return "Pareando";
-    case "connecting":
-      return "Conectando";
-    case "paused":
-      return "Pausado";
-    case "logged_out":
-      return "Precisa parear";
-    case "disconnected":
-      return "Desconectado";
-    case "error":
-      return "Erro";
-    default:
-      return "Desconhecido";
-  }
-}
-
 export default function DashboardPage() {
   const theme = useTheme();
   const [loading, setLoading] = useState(true);
@@ -130,6 +96,8 @@ export default function DashboardPage() {
   const [bots, setBots] = useState<Bot[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [commands, setCommands] = useState<UserCommand[]>([]);
+  const [botStatusesUpdatedAt, setBotStatusesUpdatedAt] = useState<Date | null>(null);
+  const [botStatusSyncError, setBotStatusSyncError] = useState<string | null>(null);
 
   const [kpis, setKpis] = useState<KPI[]>([]);
   const [topCommands, setTopCommands] = useState<CommandCount[]>([]);
@@ -143,6 +111,46 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchData();
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    let inFlight = false;
+
+    const refreshBotStatuses = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      const { data, error: refreshError } = await supabase.from("bots").select("*");
+      inFlight = false;
+      if (!mounted) return;
+
+      if (refreshError) {
+        setBotStatusSyncError(formatUiErrorMessage("atualizar o estado dos bots", refreshError.message));
+        return;
+      }
+
+      setBots((data as Bot[]) ?? []);
+      setBotStatusesUpdatedAt(new Date());
+      setBotStatusSyncError(null);
+    };
+
+    const channel = supabase
+      .channel("dashboard-bots-realtime")
+      .on("postgres_changes", { event: "*", schema: "public", table: "bots" }, () => {
+        void refreshBotStatuses();
+      })
+      .subscribe();
+
+    // Mantém o Dashboard atualizado mesmo se o evento Realtime não chegar.
+    const refreshTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshBotStatuses();
+    }, 5000);
+
+    return () => {
+      mounted = false;
+      window.clearInterval(refreshTimer);
+      void supabase.removeChannel(channel);
+    };
   }, []);
 
   useEffect(() => {
@@ -187,6 +195,7 @@ export default function DashboardPage() {
       const commandsData = (commandsRes.data ?? []) as UserCommand[];
 
       setBots(botsData);
+      setBotStatusesUpdatedAt(new Date());
       setUsers(usersData);
       setCommands(commandsData);
     } catch (err: any) {
@@ -221,11 +230,8 @@ export default function DashboardPage() {
 
     // --- KPIs ---
     const totalBots = allBots.length;
-    const activeBots = allBots.filter((b) => {
-      const status = normalizeBotStatus(b.status);
-      return status === "active" || status === "open" || status === "ready";
-    }).length;
-    const pairingBots = allBots.filter((b) => normalizeBotStatus(b.status) === "pairing").length;
+    const activeBots = allBots.filter((bot) => getBotState(bot.is_active, bot.status) === "connected").length;
+    const pairingBots = allBots.filter((bot) => getBotState(bot.is_active, bot.status) === "pairing").length;
 
     const totalUsers = allUsers.length;
     const bannedUsers = allUsers.filter((u) => u.is_banned).length;
@@ -252,14 +258,15 @@ export default function DashboardPage() {
     ]);
 
     // --- Bot status pie ---
-    const botStatusMap = new Map<string, number>();
+    const botStatusMap = new Map<BotState, number>();
     scopedBots.forEach((bot) => {
-      const normalized = normalizeBotStatus(bot.status);
-      botStatusMap.set(normalized, (botStatusMap.get(normalized) ?? 0) + 1);
+      const state = getBotState(bot.is_active, bot.status);
+      botStatusMap.set(state, (botStatusMap.get(state) ?? 0) + 1);
     });
     setBotStatus(
-      [...botStatusMap.entries()].map(([name, value]) => ({
-        name: translateBotStatus(name),
+      [...botStatusMap.entries()].map(([state, value]) => ({
+        state,
+        name: BOT_STATE_PRESENTATION[state].label,
         value,
       }))
     );
@@ -397,9 +404,16 @@ export default function DashboardPage() {
           flexWrap: "wrap",
         }}
       >
-        <Typography variant="h5" sx={{ fontWeight: 600 }}>
-          Painel
-        </Typography>
+        <Box>
+          <Typography variant="h5" sx={{ fontWeight: 600 }}>
+            Painel
+          </Typography>
+          <Typography variant="caption" color={botStatusSyncError ? "error" : "text.secondary"}>
+            {botStatusSyncError
+              ? `Falha ao atualizar estados dos bots. ${botStatusesUpdatedAt ? `Última atualização: ${botStatusesUpdatedAt.toLocaleTimeString("pt-BR")}.` : ""}`
+              : `Estados dos bots atualizados${botStatusesUpdatedAt ? ` às ${botStatusesUpdatedAt.toLocaleTimeString("pt-BR")}` : ""} · atualização automática`}
+          </Typography>
+        </Box>
         <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 280 } }}>
           <InputLabel id="dashboard-bot-scope-label">Filtrar por bot</InputLabel>
           <Select
@@ -482,8 +496,8 @@ export default function DashboardPage() {
                     }
                     labelLine={false}
                   >
-                    {botStatus.map((_entry, index) => (
-                      <Cell key={index} fill={BOT_STATUS_COLORS[index % BOT_STATUS_COLORS.length]} />
+                    {botStatus.map((entry) => (
+                      <Cell key={entry.state} fill={BOT_STATE_PRESENTATION[entry.state].chartColor} />
                     ))}
                   </Pie>
                   <Tooltip />

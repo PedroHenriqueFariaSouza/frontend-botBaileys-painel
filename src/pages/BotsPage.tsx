@@ -36,14 +36,13 @@ import PlayCircleIcon from "@mui/icons-material/PlayCircle";
 import QrCode2Icon from "@mui/icons-material/QrCode2";
 import HealthAndSafetyIcon from "@mui/icons-material/HealthAndSafety";
 import { supabase } from "../lib/supabase";
+import { BOT_STATE_PRESENTATION, getBotState } from "../lib/botState";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
 import type { Bot, User } from "../types/database";
 
 interface BotsPageProps {
   onPairBot: (botId: string) => void;
 }
-
-type BotStatus = "active" | "open" | "connecting" | "pairing" | "ready" | "paused" | "logged_out" | "disconnected" | string;
 
 type BotHealthResult = {
   checked_at: string;
@@ -82,31 +81,10 @@ function botApiBaseUrl(): string {
   return `${websocket.protocol === "wss:" ? "https:" : "http:"}//${websocket.host}`;
 }
 
-// Converte o estado operacional persistido pelo núcleo em um chip legível no painel.
-function statusChip(status: BotStatus | null) {
-  switch (status) {
-    case "active":
-    case "open":
-      return <Chip label="Conectado" color="success" size="small" />;
-    case "connecting":
-      return <Chip label="Conectando" color="info" size="small" />;
-    case "pairing":
-      return <Chip label="Pareando" color="warning" size="small" />;
-    case "ready":
-      return <Chip label="Pronto" color="info" size="small" />;
-    case "inactive":
-      return <Chip label="Aguardando pareamento" color="default" size="small" />;
-    case "disconnected":
-      return <Chip label="Desconectado" color="error" size="small" />;
-    case "paused":
-      return <Chip label="Pausado" color="default" size="small" />;
-    case "logged_out":
-      return <Chip label="Precisa parear" color="error" size="small" />;
-    default:
-      return (
-        <Chip label={status ?? "Desconhecido"} color="default" size="small" />
-      );
-  }
+// Mostra o estado efetivo combinando a ativação e o lifecycle do back-end.
+function statusChip(bot: Pick<Bot, "is_active" | "status">) {
+  const presentation = BOT_STATE_PRESENTATION[getBotState(bot.is_active, bot.status)];
+  return <Chip label={presentation.label} color={presentation.color} size="small" />;
 }
 
 function formatDate(iso: string | null) {
@@ -461,11 +439,7 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
                       {bot.id}
                     </TableCell>
                     <TableCell>
-                      {bot.is_active === false || bot.status === "paused" ? (
-                        <Chip label="Pausado" color="default" size="small" />
-                      ) : (
-                        statusChip(bot.status)
-                      )}
+                      {statusChip(bot)}
                     </TableCell>
                     <TableCell>{formatDate(bot.created_at)}</TableCell>
                     <TableCell>{formatDate(bot.updated_at)}</TableCell>
