@@ -34,6 +34,7 @@ import PauseCircleIcon from "@mui/icons-material/PauseCircle";
 import PeopleIcon from "@mui/icons-material/People";
 import PlayCircleIcon from "@mui/icons-material/PlayCircle";
 import QrCode2Icon from "@mui/icons-material/QrCode2";
+import HealthAndSafetyIcon from "@mui/icons-material/HealthAndSafety";
 import { supabase } from "../lib/supabase";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
 import type { Bot, User } from "../types/database";
@@ -44,12 +45,49 @@ interface BotsPageProps {
 
 type BotStatus = "active" | "open" | "connecting" | "pairing" | "ready" | "paused" | "logged_out" | "disconnected" | string;
 
+type BotHealthResult = {
+  checked_at: string;
+  database: "ok";
+  bot: {
+    id: string;
+    is_active: boolean;
+    database_status: string | null;
+    runtime_status: string | null;
+    reconnect_count: number;
+  };
+  messages: {
+    sessionOpenedAt: string | null;
+    lastInboundAt: string | null;
+    lastDecryptedInboundAt: string | null;
+    lastDecryptFailureAt: string | null;
+    decryptFailureCount: number;
+    lastPingReceivedAt: string | null;
+    lastPingResponseAt: string | null;
+  } | null;
+  diagnosis:
+    | "needs_pairing"
+    | "paused"
+    | "not_connected"
+    | "decrypt_attention"
+    | "message_received"
+    | "awaiting_message_test";
+};
+
+function botApiBaseUrl(): string {
+  const configured = import.meta.env.VITE_PAIR_API_URL as string | undefined;
+  if (configured) return configured.replace(/\/$/, "");
+
+  const wsUrl = import.meta.env.VITE_PAIR_WS_URL as string | undefined;
+  const websocket = new URL(wsUrl || `${window.location.protocol === "https:" ? "wss:" : "ws:"}//localhost:3000/pair/ws`);
+  return `${websocket.protocol === "wss:" ? "https:" : "http:"}//${websocket.host}`;
+}
+
 // Converte o estado operacional persistido pelo núcleo em um chip legível no painel.
 function statusChip(status: BotStatus | null) {
   switch (status) {
     case "active":
     case "open":
-      return <Chip label="Ativo" color="success" size="small" />;
+      return <Chip label="Conectado" color="success" size="small" />;
     case "connecting":
       return <Chip label="Conectando" color="info" size="small" />;
     case "pairing":
@@ -94,6 +132,11 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
   const [toggleTarget, setToggleTarget] = useState<Bot | null>(null);
   // Indica que a requisição de toggle está em andamento (desabilita botões)
   const [toggling, setToggling] = useState(false);
+  const [healthTarget, setHealthTarget] = useState<Bot | null>(null);
+  const [healthResult, setHealthResult] = useState<BotHealthResult | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthTestStartedAt, setHealthTestStartedAt] = useState<string | null>(null);
 
   // Estado do Drawer lateral que exibe os usuários vinculados ao bot escolhido
   const [usersDrawer, setUsersDrawer] = useState<{
@@ -128,6 +171,50 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
   }, [fetchBots]);
 
   useEffect(() => {
+    if (!healthTarget) return;
+    let active = true;
+    let inFlight = false;
+
+    const refreshHealth = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      setHealthLoading(true);
+      setHealthError(null);
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) throw new Error("Sua sessão expirou. Entre novamente no painel.");
+        const response = await fetch(
+          `${botApiBaseUrl()}/bots/${encodeURIComponent(healthTarget.id)}/health`,
+          { headers: { Authorization: `Bearer ${session.access_token}` } },
+        );
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Não foi possível consultar o bot.");
+        if (active) setHealthResult(payload as BotHealthResult);
+      } catch (error) {
+        if (active) setHealthError(error instanceof Error ? error.message : "Falha ao consultar o diagnóstico.");
+      } finally {
+        inFlight = false;
+        if (active) setHealthLoading(false);
+      }
+    };
+
+    void refreshHealth();
+    const timer = setInterval(() => void refreshHealth(), 4000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [healthTarget]);
+
+  function openHealthCheck(bot: Bot) {
+    if (bot.is_active === false || bot.status === "paused") return;
+    setHealthResult(null);
+    setHealthError(null);
+    setHealthTestStartedAt(new Date().toISOString());
+    setHealthTarget(bot);
+  }
+
+  useEffect(() => {
     const channel = supabase
       .channel("bots-table-realtime")
       .on(
@@ -139,7 +226,16 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
       )
       .subscribe();
 
+    // O Realtime atualiza imediatamente quando a tabela está na publicação;
+    // esta consulta periódica cobre casos em que a inscrição não entrega o evento.
+    const refreshTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchBots(true);
+      }
+    }, 5000);
+
     return () => {
+      window.clearInterval(refreshTimer);
       void supabase.removeChannel(channel);
     };
   }, [fetchBots]);
@@ -282,8 +378,7 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
               <TableRow>
                 <TableCell><strong>Ações</strong></TableCell>
                 <TableCell><strong>Bot ID</strong></TableCell>
-                <TableCell><strong>Ativo</strong></TableCell>
-                <TableCell><strong>Status</strong></TableCell>
+                <TableCell><strong>Estado</strong></TableCell>
                 <TableCell><strong>Criado em</strong></TableCell>
                 <TableCell><strong>Atualizado em</strong></TableCell>
               </TableRow>
@@ -291,7 +386,7 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
             <TableBody>
               {bots.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 4, color: "text.disabled" }}>
+                  <TableCell colSpan={5} align="center" sx={{ py: 4, color: "text.disabled" }}>
                     Nenhum bot cadastrado. Clique em "Adicionar Bot" para começar.
                   </TableCell>
                 </TableRow>
@@ -319,6 +414,21 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
                           >
                             <QrCode2Icon fontSize="small" />
                           </IconButton>
+                        </Tooltip>
+                        <Box sx={{ width: "1px", height: 24, bgcolor: "divider" }} />
+                        <Tooltip title={bot.is_active === false || bot.status === "paused"
+                          ? "Reative o bot para executar o diagnóstico"
+                          : "Testar saúde e recebimento de mensagens"}>
+                          <span style={{ display: "inline-flex" }}>
+                            <IconButton
+                              size="small"
+                              color="info"
+                              disabled={bot.is_active === false || bot.status === "paused"}
+                              onClick={() => openHealthCheck(bot)}
+                            >
+                              <HealthAndSafetyIcon fontSize="small" />
+                            </IconButton>
+                          </span>
                         </Tooltip>
                         <Box sx={{ width: "1px", height: 24, bgcolor: "divider" }} />
                         {/* Pausa (is_active=false) ou reativa (is_active=true) o bot sem deletá-lo */}
@@ -350,15 +460,13 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
                     <TableCell sx={{ fontFamily: "monospace", fontWeight: 600 }}>
                       {bot.id}
                     </TableCell>
-                    {/* Coluna is_active: mostra se o BotManager deve ou não subir o socket deste bot */}
                     <TableCell>
-                      {bot.is_active === false ? (
+                      {bot.is_active === false || bot.status === "paused" ? (
                         <Chip label="Pausado" color="default" size="small" />
                       ) : (
-                        <Chip label="Ativo" color="success" size="small" />
+                        statusChip(bot.status)
                       )}
                     </TableCell>
-                    <TableCell>{statusChip(bot.status)}</TableCell>
                     <TableCell>{formatDate(bot.created_at)}</TableCell>
                     <TableCell>{formatDate(bot.updated_at)}</TableCell>
                   </TableRow>
@@ -461,6 +569,79 @@ export default function BotsPage({ onPairBot }: BotsPageProps) {
               "Pausar"
             )}
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!healthTarget} onClose={() => setHealthTarget(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>Diagnóstico do bot</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>
+            Bot: <strong>{healthTarget?.id}</strong>. Mesmo que o status apareça como conectado, isso confirma apenas a conexão com o WhatsApp — não garante que o bot esteja recebendo e lendo mensagens.
+            Por isso, este teste verifica o caminho completo: peça a uma pessoa autorizada a enviar <code>.ping</code> pelo WhatsApp e confira se o bot responde. O painel acompanha o resultado automaticamente.
+          </DialogContentText>
+
+          {healthError && <Alert severity="error" sx={{ mb: 2 }}>{healthError}</Alert>}
+          {!healthResult && healthLoading && (
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, py: 2 }}>
+              <CircularProgress size={18} />
+              <Typography variant="body2">Consultando back-end e Supabase…</Typography>
+            </Box>
+          )}
+
+          {healthResult && (() => {
+            const answeredAfterTest = Boolean(
+              healthTestStartedAt &&
+              healthResult.messages?.lastPingResponseAt &&
+              healthResult.messages.lastPingResponseAt >= healthTestStartedAt,
+            );
+            const diagnosisSeverity =
+              healthResult.diagnosis === "needs_pairing" ? "error" :
+              healthResult.diagnosis === "decrypt_attention" || healthResult.diagnosis === "not_connected" ? "warning" :
+              healthResult.diagnosis === "message_received" ? "success" : "info";
+            const diagnosisText: Record<BotHealthResult["diagnosis"], string> = {
+              needs_pairing: "O WhatsApp marcou a sessão como desconectada. É necessário parear novamente pelo QR.",
+              paused: "O bot está pausado no painel.",
+              not_connected: "O bot não está conectado ao WhatsApp. O sistema pode estar tentando reconectar; aguarde um pouco.",
+              decrypt_attention: "O bot recebeu uma mensagem que não conseguiu ler depois da última mensagem válida. Faça um novo teste; se isso continuar, o suporte pode recomendar um novo pareamento.",
+              message_received: "O bot recebeu e leu uma mensagem nesta sessão.",
+              awaiting_message_test: "O painel conseguiu consultar o bot, mas ainda não confirmou o recebimento de uma mensagem nova.",
+            };
+            const runtimeLabel: Record<string, string> = {
+              open: "conectado",
+              connecting: "conectando",
+              close: "desconectado",
+            };
+
+            return (
+              <>
+                <Alert severity={diagnosisSeverity} sx={{ mb: 2 }}>{diagnosisText[healthResult.diagnosis]}</Alert>
+                {healthTestStartedAt && (
+                  <Alert severity={answeredAfterTest ? "success" : "info"} sx={{ mb: 2 }}>
+                    {answeredAfterTest
+                      ? "Teste concluído: o bot recebeu e respondeu ao .ping."
+                      : "Aguardando um .ping de uma pessoa autorizada. O resultado atualiza quando o bot responder."}
+                  </Alert>
+                )}
+                <Typography variant="body2" sx={{ mb: 0.75 }}>
+                  <strong>Banco:</strong> conectado · <strong>WhatsApp:</strong> {runtimeLabel[healthResult.bot.runtime_status ?? ""] ?? "sem conexão"} · <strong>Tentativas de reconexão:</strong> {healthResult.bot.reconnect_count}
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 0.75 }}>
+                  <strong>Última mensagem recebida:</strong> {formatDate(healthResult.messages?.lastInboundAt ?? null)}
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 0.75 }}>
+                  <strong>Última mensagem lida pelo bot:</strong> {formatDate(healthResult.messages?.lastDecryptedInboundAt ?? null)}
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 0.75 }}>
+                  <strong>Mensagens que o bot não conseguiu ler nesta sessão:</strong> {healthResult.messages?.decryptFailureCount ?? 0}
+                  {healthResult.messages?.lastDecryptFailureAt && ` · última: ${formatDate(healthResult.messages.lastDecryptFailureAt)}`}
+                </Typography>
+                {healthLoading && <Typography variant="caption" color="text.secondary">Atualizando diagnóstico…</Typography>}
+              </>
+            );
+          })()}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setHealthTarget(null)}>Fechar</Button>
         </DialogActions>
       </Dialog>
 
