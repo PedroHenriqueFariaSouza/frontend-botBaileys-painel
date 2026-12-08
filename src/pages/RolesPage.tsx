@@ -24,13 +24,28 @@ import {
   MenuItem,
   Select,
   Snackbar,
+  Tooltip,
+  InputAdornment,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import { supabase } from "../lib/supabase";
 import { formatUiErrorMessage } from "../lib/uiError.ts";
 import type { Bot, BotRole } from "../types/database";
+
+function fieldHelp(ariaLabel: string, text: string) {
+  return (
+    <InputAdornment position="end">
+      <Tooltip title={text} arrow>
+        <IconButton size="small" edge="end" aria-label={ariaLabel}>
+          <HelpOutlineIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+    </InputAdornment>
+  );
+}
 
 /** Gera slug a partir do nome: minúsculas, espaços viram hifens, remove caracteres especiais */
 function toSlug(name: string): string {
@@ -193,17 +208,24 @@ export default function RolesPage() {
       </Box>
 
       {/* Seletor de bot — obrigatório para visualizar/gerenciar papéis */}
-      <FormControl size="small" sx={{ minWidth: 240, mb: 3 }} required>
-        <InputLabel>Bot</InputLabel>
-        <Select value={botId} label="Bot" onChange={(e) => handleBotChange(e.target.value)}>
-          <MenuItem value=""><em>Selecione um bot</em></MenuItem>
-          {bots.map((b) => (
-            <MenuItem key={b.id} value={b.id}>
-              {b.name ? `${b.name} (${b.id})` : b.id}
-            </MenuItem>
-          ))}
-        </Select>
-      </FormControl>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 3 }}>
+        <FormControl size="small" sx={{ minWidth: 240 }} required>
+          <InputLabel>Bot</InputLabel>
+          <Select value={botId} label="Bot" onChange={(e) => handleBotChange(e.target.value)}>
+            <MenuItem value=""><em>Selecione um bot</em></MenuItem>
+            {bots.map((b) => (
+              <MenuItem key={b.id} value={b.id}>
+                {b.name ? `${b.name} (${b.id})` : b.id}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <Tooltip title="Os papéis são separados por bot. Selecione a instância em que este papel será usado." arrow>
+          <IconButton size="small" aria-label="Ajuda sobre o bot selecionado">
+            <HelpOutlineIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </Box>
 
       {!botId && (
         <Alert severity="info">Selecione um bot para visualizar e gerenciar seus papéis.</Alert>
@@ -277,6 +299,7 @@ export default function RolesPage() {
             fullWidth
             required
             placeholder="Ex: Moderador"
+            InputProps={{ endAdornment: fieldHelp("Ajuda sobre o nome do papel", "Nome exibido no painel para identificar o papel.") }}
           />
           <TextField
             label="Slug"
@@ -286,6 +309,7 @@ export default function RolesPage() {
             fullWidth
             placeholder="Gerado automaticamente do nome"
             helperText="Identificador único. Gerado automaticamente, mas pode ser editado."
+            InputProps={{ endAdornment: fieldHelp("Ajuda sobre o slug", "Identificador usado no campo roles da feature (na pasta features do bot). Quando o slug estiver listado ali, usuários vinculados a este papel poderão usar a feature; administradores também têm acesso.") }}
           />
           <TextField
             label="Descrição"
@@ -296,6 +320,7 @@ export default function RolesPage() {
             multiline
             rows={2}
             placeholder="Descreva brevemente o papel (opcional)"
+            InputProps={{ endAdornment: fieldHelp("Ajuda sobre a descrição", "Anotação para explicar o propósito deste papel. Não altera as permissões.") }}
           />
         </DialogContent>
         <DialogActions>
@@ -320,6 +345,7 @@ export default function RolesPage() {
             size="small"
             fullWidth
             required
+            InputProps={{ endAdornment: fieldHelp("Ajuda sobre o nome do papel", "Nome exibido no painel para identificar o papel.") }}
           />
           <TextField
             label="Slug"
@@ -327,6 +353,7 @@ export default function RolesPage() {
             onChange={(e) => setEditRole((prev) => prev ? { ...prev, slug: e.target.value } : null)}
             size="small"
             fullWidth
+            InputProps={{ endAdornment: fieldHelp("Ajuda sobre o slug", "Identificador usado no campo roles da feature (na pasta features do bot). Quando o slug estiver listado ali, usuários vinculados a este papel poderão usar a feature; administradores também têm acesso.") }}
           />
           <TextField
             label="Descrição"
@@ -336,6 +363,7 @@ export default function RolesPage() {
             fullWidth
             multiline
             rows={2}
+            InputProps={{ endAdornment: fieldHelp("Ajuda sobre a descrição", "Anotação para explicar o propósito deste papel. Não altera as permissões.") }}
           />
         </DialogContent>
         <DialogActions>
